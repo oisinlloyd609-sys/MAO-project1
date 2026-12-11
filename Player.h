@@ -7,7 +7,9 @@
 #include <iomanip>
 #include <vector>
 
-enum class PlayerClass { Fighter, Tank, Assassin, Mage, Paladin };
+enum class PlayerRace { Human, Elf, Dwarf, Halfling, Dragonborn, Gnome, HalfElf, HalfOrc, Tiefling };
+
+enum class PlayerClass { Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock, Wizard, Artificer };
 
 enum class AbilityId {
     PowerStrike, ShieldBash,            // Fighter, Tank
@@ -23,25 +25,40 @@ struct Ability {
     std::string desc;
 };
 
+// A class ADDS to the race's base stats (hp/attack/defense/mana are bonuses).
 struct ClassDef {
     PlayerClass type;
     std::string name;
     std::string blurb;
     std::string resource;  // what abilities cost
-    int hp, attack, defense;
-    int mana, manaRegen;
+    int hp, attack, defense;   // bonus on top of the race
+    int mana, manaRegen;       // mana = bonus on top of the race
     int critChance;        // % chance for basic attacks to deal double damage
     std::vector<Ability> abilities;
 };
 
+// A race sets the base stats and decides which classes can be picked.
+struct RaceDef {
+    PlayerRace type;
+    std::string name;
+    std::string playstyle;
+    int hp, attack, defense, mana;       // base stats before the class bonus
+    std::vector<PlayerClass> classes;    // classes this race can choose from
+};
+
 std::vector<ClassDef> allClasses();   // defined in Player.cpp
+std::vector<RaceDef> allRaces();      // defined in Player.cpp
 
 class Player : public Character {
 public:
-    Player(std::string name, const ClassDef& def)
-        : Character(std::move(name), def.hp, def.attack, def.defense),
-          def_(def), mana_(def.mana), maxMana_(def.mana) {}
+    // Final stats = race base + class bonus.
+    Player(std::string name, const RaceDef& race, const ClassDef& def)
+        : Character(std::move(name), race.hp + def.hp,
+                    race.attack + def.attack, race.defense + def.defense),
+          race_(race), def_(def),
+          mana_(race.mana + def.mana), maxMana_(race.mana + def.mana) {}
 
+    const std::string& raceName() const { return race_.name; }
     const std::string& className() const { return def_.name; }
     const std::string& resource() const { return def_.resource; }
     const std::vector<Ability>& abilities() const { return def_.abilities; }
@@ -138,7 +155,7 @@ public:
     }
 
     void printStats() const {
-        std::cout << def_.name << " Lv " << level_ << " (" << xp_ << "/" << xpToNext() << " XP)"
+        std::cout << race_.name << " " << def_.name << " Lv " << level_ << " (" << xp_ << "/" << xpToNext() << " XP)"
                   << "  ATK " << attack_
                   << " (" << std::fixed << std::setprecision(2) << damageMult_ << "x DMG)"
                   << "  DEF " << defense_
@@ -147,6 +164,7 @@ public:
     }
 
 private:
+    RaceDef race_;
     ClassDef def_;
     int mana_;
     int maxMana_;
@@ -157,7 +175,8 @@ private:
     int statPoints_ = 0;
 };
 
-// Character creation (defined in Player.cpp)
-Player chooseClass(const std::string& name);
+// Character creation (defined in Player.cpp): pick a race, then a class that race allows.
+RaceDef chooseRace();
+Player chooseClass(const std::string& name, const RaceDef& race);
 
 #endif

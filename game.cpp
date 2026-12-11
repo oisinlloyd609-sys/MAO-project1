@@ -18,6 +18,7 @@ using namespace std;
 //   maxHp attack defense maxMana damageMult statPoints potions
 //   attackBought defenseBought vitalityBought manaBought weaponTier
 //   wave caveWave defeated totalGold totalXp
+//   race (last line; older saves don't have it)
 static void saveGame(const Player& p, const ShopState& shop, const Progress& prog) {
     ofstream out("save.txt");
     if (!out) {
@@ -37,7 +38,8 @@ static void saveGame(const Player& p, const ShopState& shop, const Progress& pro
         << shop.attackBought << ' ' << shop.defenseBought << ' ' << shop.vitalityBought << ' '
         << shop.manaBought << ' ' << shop.weaponTier << '\n'
         << prog.wave << ' ' << prog.caveWave << ' ' << prog.defeated << ' '
-        << prog.totalGold << ' ' << prog.totalXp << '\n';
+        << prog.totalGold << ' ' << prog.totalXp << '\n'
+        << p.raceName() << '\n';
     out.flush();
     if (!out) {
         cout << "Error: Could not save game!\n";
@@ -77,9 +79,24 @@ static optional<Player> loadGame(ShopState& shop, Progress& prog) {
        >> pr.wave >> pr.caveWave >> pr.defeated >> pr.totalGold >> pr.totalXp;
     bool hasUpgrades = !in.fail();
 
+    // Race is stored on the last line. Older saves don't have it, so assume Human.
+    string raceName;
+    if (hasUpgrades) {
+        in >> ws;
+        getline(in, raceName);
+    }
+    RaceDef race = allRaces().front();
+    bool raceFound = false;
+    for (const RaceDef& r : allRaces()) {
+        if (r.name == raceName) {
+            race = r;
+            raceFound = true;
+        }
+    }
+
     for (const ClassDef& d : allClasses()) {
         if (d.name == className) {
-            Player p(name, d);
+            Player p(name, race, d);
             p.restore(level, xp, gold, hp);
             if (hasUpgrades) {
                 p.restoreStats(maxHp, atk, def, maxMana, dmgMult, statPts, potions);
@@ -89,6 +106,7 @@ static optional<Player> loadGame(ShopState& shop, Progress& prog) {
             } else {
                 cout << "(Old save format: upgrades were not stored, stat points refunded.)\n";
             }
+            if (!raceFound) cout << "(No race stored in this save; assuming Human.)\n";
             cout << "Game loaded successfully!\n";
             return p;
         }
@@ -102,7 +120,8 @@ static Player newGame() {
     string name;
     getline(cin, name);
     if (name.empty()) name = "Galond";
-    return chooseClass(name);
+    RaceDef race = chooseRace();
+    return chooseClass(name, race);
 }
 
 int main() {
